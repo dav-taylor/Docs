@@ -45,6 +45,31 @@ Exit a container by typing ```exit```.  If you used docker run, exiting will sto
 ## Editor
 Note: Probably the simplest temp editor to install would be ```apt-get install nano```
 But if you prefer the new RUST based Microsoft Edit use:
-```curl -sL https://github.com/microsoft/edit/releases/download/v2.0.0/edit-2.0.0-x86_64-linux-gnu.tar.gz | tar -xz -C /usr/local/bin```
+```
+curl -sL https://github.com/microsoft/edit/releases/download/v2.0.0/edit-2.0.0-x86_64-linux-gnu.tar.gz | tar -xz -C /usr/local/bin
+```
 
+## Dockerfile
+To create your own local image layered on top of an existing image you create a blank directory with a ***dockerfile*** inside (no extension).  Here is an example to package in the above edit command:
+```
+# Step 1: Use the official .NET SDK image as the base
+FROM mcr.microsoft.com/dotnet/sdk:latest
 
+## Step 1b if needed: Install curl to download the editor if not already part of base image
+## RUN apt-get update && apt-get install -y curl && rm -rf /var/lib/apt/lists/*
+
+# Step 2: Download and extract the edit app into the system PATH
+RUN curl -sL https://github.com/microsoft/edit/releases/download/v2.0.0/edit-2.0.0-x86_64-linux-gnu.tar.gz | tar -xz -C /usr/local/bin
+
+# Step 3: Set the default command to start bash
+CMD ["/bin/bash"]
+```
+Note that instead of ```CMD ["/bin/bash"]``` you could have used ```ENTRYPOINT ["dotnet", "YourAppName.dll"]``` if you just wanted to directly launch the app.  CMD is just what is executed if nothing else is supplied via the docker run command, so you could even use both:
+```
+ENTRYPOINT ["dotnet"]
+CMD ["--help"]
+```
+You then need to compile it into an image using ```docker build -t my-dotnet-sdk:latest .``` and it can now be run from any directory using ```docker run -it my-dotnet-sdk:latest``` and the editor will be baked in and the final command means ```/bin/bash``` will be automatically launched.
+
+The example above was based on a large 1.2 GB base SDK image ```mcr.microsoft.com/dotnet/sdk:latest``` but if the SDK is not required you can use the smaller 300 MB runtime image ```mcr.microsoft.com/dotnet/runtime:latest``` or the even smaller 140 MB ```mcr.microsoft.com/dotnet/runtime:10.0-noble-chiseled``` image.  
+Note the chiseled image does not include curl or wget or bash, so is completely locked down.  The chiseled image would be more for directly running an application on load, and the lack of other tools reduced security exposure.  The absolutely smallest images are ```mcr.microsoft.com/dotnet/runtime-deps:10.0-noble-chiseled``` which are around 20 MB (only 11 MB compressed) and can only be used by AOT'd dotnet apps as they do not contain the runtime.
